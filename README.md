@@ -29,7 +29,7 @@ relativistic-CFD/
 │   └── viz/                # Matplotlib animations, tracer particles, ray tracer
 ├── examples/               # Runnable scripts for each milestone
 ├── tests/                  # Conservation & analytical verification scripts
-├── docs/assets/            # Showcase GIFs and MP4s
+├── docs/                   # Detailed documentation, GIFs, and MP4s
 └── ROADMAP.md              # Detailed milestone tracker
 
 ```
