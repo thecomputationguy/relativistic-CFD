@@ -1,0 +1,21 @@
+[project]
+name = "relativistic-cfd"
+version = "0.1.0"
+description = "A modular 2D computational fluid dynamics (CFD) and general relativity (GR) simulation engine."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "matplotlib>=3.7.0",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "cupy-cuda12x>=12.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
