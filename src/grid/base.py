@@ -1,5 +1,12 @@
 # src/grid/base.py
-"""Abstract base class for 2D orthogonal curvilinear finite-volume grids."""
+"""Abstract base class for 2D orthogonal curvilinear finite-volume grids.
+
+References:
+    - LeVeque (2002), Finite Volume Methods for Hyperbolic Problems, CUP.
+    - Toro (2009), Riemann Solvers and Numerical Methods for Fluid Dynamics, Springer.
+    - Stone & Norman (1992), ApJS, 80, 753 (orthogonal curvilinear scale factors).
+    - Arfken, Weber, & Harris (2013), Mathematical Methods for Physicists, Academic Press.
+"""
 
 from __future__ import annotations
 
@@ -12,10 +19,12 @@ from src import backend
 class Grid(ABC):
     """Base interface for cell-centered 2D finite-volume grids.
 
-    All 2D cell arrays use indexing='ij' with shape:
+    Follows the structured finite-volume cell and ghost-cell layout described
+    in LeVeque (2002) with matrix-style indexing ("ij", NumPy documentation):
         total_shape = (n1 + 2 * ng, n2 + 2 * ng)
 
-    Face arrays include one extra entry along their normal direction:
+    Face arrays include one extra entry along their normal direction so that
+    cell (i, j) always lies between face index i (i - 1/2) and i + 1 (i + 1/2):
         face_area_1.shape == (n1 + 2 * ng + 1, n2 + 2 * ng)
         face_area_2.shape == (n1 + 2 * ng, n2 + 2 * ng + 1)
     """
@@ -59,6 +68,8 @@ class Grid(ABC):
         self.q1: Any = None
         self.q2: Any = None
 
+        # Metric scale factors (h1, h2) for ds^2 = h1^2 dq1^2 + h2^2 dq2^2
+        # (Arfken, Weber, & Harris 2013; Stone & Norman 1992).
         self.h1: Any = None
         self.h2: Any = None
         self.dl1: Any = None
@@ -87,7 +98,11 @@ class Grid(ABC):
 
     @abstractmethod
     def to_cartesian_edges(self) -> tuple[Any, Any]:
-        """Return 2D Cartesian (X_edge, Y_edge) corner arrays for pcolormesh."""
+        """Return 2D Cartesian (X_edge, Y_edge) corner arrays for pcolormesh.
+
+        Slicing [ng : ng + n1 + 1, ng : ng + n2 + 1] yields the (n1 + 1, n2 + 1)
+        corner coordinates expected by Matplotlib pcolormesh(..., shading='flat').
+        """
 
     @abstractmethod
     def geometric_source_terms(
@@ -105,10 +120,27 @@ class Grid(ABC):
             (src_rho, src_mom1, src_mom2, src_energy)
         """
 
-    def flux_divergence(self, f1: Any, f2: Any) -> Any:
-        """Compute exact finite-volume divergence on the active interior cells.
+    def _validate_interior_arrays(self, **arrays: Any) -> None:
+        """Validate that all named arrays match self.interior_shape."""
+        for name, arr in arrays.items():
+            if arr.shape != self.interior_shape:
+                raise ValueError(
+                    f"Expected '{name}' to have interior shape "
+                    f"{self.interior_shape}, got {arr.shape}."
+                )
 
-        Accepts either 2D arrays (one variable) or 3D arrays (leading var axis):
+    def flux_divergence(self, f1: Any, f2: Any) -> Any:
+        """Compute discrete finite-volume flux divergence on active interior cells.
+
+        Implements the midpoint-rule Gauss divergence balance (Toro 2009;
+        LeVeque 2002; Ferziger, Peric, & Street 2020):
+            div(F)_{i,j} = (1 / V_{i,j}) * [
+                (f1_{i+1/2,j} * A1_{i+1/2,j} - f1_{i-1/2,j} * A1_{i-1/2,j})
+              + (f2_{i,j+1/2} * A2_{i,j+1/2} - f2_{i,j-1/2} * A2_{i,j-1/2})
+            ]
+
+        Accepts either 2D arrays (one variable) or batched N-D arrays sharing
+        the same leading shape:
             f1 shape: (..., n1 + 1, n2)  -- fluxes on interior-bounding dir-1 faces
             f2 shape: (..., n1, n2 + 1)  -- fluxes on interior-bounding dir-2 faces
         """
@@ -119,6 +151,10 @@ class Grid(ABC):
         if f2.shape[-2:] != (self.n1, self.n2 + 1):
             raise ValueError(
                 f"Expected f2 trailing shape ({self.n1}, {self.n2 + 1}), got {f2.shape[-2:]}."
+            )
+        if f1.shape[:-2] != f2.shape[:-2]:
+            raise ValueError(
+                f"Leading batch shapes of f1 {f1.shape[:-2]} and f2 {f2.shape[:-2]} must match."
             )
 
         ng = self.ng
